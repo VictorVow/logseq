@@ -822,7 +822,8 @@ async function startGraph({ storage, repo, script, owner = 'cli', createEmpty = 
       if (owner === 'electron' && !extraArgs.includes('--embedding-endpoint')) delete env.LOGSEQ_EMBEDDINGS_URL;
       // Keep stderr: V8/Node fatal errors (e.g. heap OOM aborts) never reach the app log otherwise.
       const stderrFd = fs.openSync(path.join(ctx.dir, 'worker-stderr.log'), 'a');
-      const child = cp.spawn(process.execPath, ['--report-on-fatalerror', `--report-directory=${ctx.dir}`, ...args],
+      // shortcut: fixed 8G heap; large graphs OOM the default ~2.3G during load/replay, tune per-system only if someone hits the ceiling
+      const child = cp.spawn(process.execPath, ['--report-on-fatalerror', `--report-directory=${ctx.dir}`, '--max-old-space-size=8192', ...args],
         { detached: owner !== 'electron', stdio: ['ignore', 'ignore', stderrFd], env });
       fs.closeSync(stderrFd);
       child.on('error', () => {}); // Readiness or the missing PID reports spawn failure.
