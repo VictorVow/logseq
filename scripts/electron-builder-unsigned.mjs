@@ -2,6 +2,7 @@
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
 import path from "node:path";
 
 export const appleSigningEnvKeys = [
@@ -74,6 +75,33 @@ const isEntrypoint =
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
+// static/ lives inside the repo workspace tree but is not a workspace member.
+// pnpm 10.33+ then resolves `pnpm list` against the workspace and reports zero
+// deps, so electron-builder packs the AppImage without node_modules. Hiding
+// pnpm-workspace.yaml for the build makes static/ resolve standalone again.
+const hideWorkspaceFile = (cwd) => {
+  const root = path.dirname(cwd);
+  const from = path.join(root, "pnpm-workspace.yaml");
+  const to = path.join(root, "pnpm-workspace.yaml.electron-build-hidden");
+  try {
+    fs.renameSync(from, to);
+    return () => {
+      try {
+        fs.renameSync(to, from);
+      } catch {
+        // nothing to restore
+      }
+    };
+  } catch {
+    return () => {};
+  }
+};
+
 if (isEntrypoint) {
-  process.exitCode = runUnsignedElectronBuilder();
+  const restore = hideWorkspaceFile(process.cwd());
+  try {
+    process.exitCode = runUnsignedElectronBuilder();
+  } finally {
+    restore();
+  }
 }
